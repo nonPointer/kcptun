@@ -4,7 +4,7 @@ github.com/coreos/go-iptables/iptables
 # github.com/cpuguy83/go-md2man/v2 v2.0.7
 ## explicit; go 1.12
 github.com/cpuguy83/go-md2man/v2/md2man
-# github.com/emmansun/gmsm v0.45.4
+# github.com/emmansun/gmsm v0.45.5
 ## explicit; go 1.26.0
 github.com/emmansun/gmsm/internal/alias
 github.com/emmansun/gmsm/internal/byteorder
@@ -46,7 +46,7 @@ github.com/pion/transport/v5/deadline
 # github.com/pkg/errors v0.9.1
 ## explicit
 github.com/pkg/errors
-# github.com/puzpuzpuz/xsync/v4 v4.5.0
+# github.com/puzpuzpuz/xsync/v4 v4.5.1
 ## explicit; go 1.24
 github.com/puzpuzpuz/xsync/v4
 # github.com/russross/blackfriday/v2 v2.1.0
@@ -55,14 +55,14 @@ github.com/russross/blackfriday/v2
 # github.com/urfave/cli v1.22.17
 ## explicit; go 1.11
 github.com/urfave/cli
-# github.com/xtaci/kcp-go/v5 v5.7.10
+# github.com/xtaci/kcp-go/v5 v5.7.11
 ## explicit; go 1.26.2
 github.com/xtaci/kcp-go/v5
 github.com/xtaci/kcp-go/v5/internal/cmsg
 github.com/xtaci/kcp-go/v5/internal/lib/net/netip
 github.com/xtaci/kcp-go/v5/internal/lib/net/zone
 github.com/xtaci/kcp-go/v5/internal/lib/sync
-# github.com/xtaci/qpp v1.1.25
+# github.com/xtaci/qpp v1.1.26
 ## explicit; go 1.22.3
 github.com/xtaci/qpp
 # github.com/xtaci/smux v1.5.62
@@ -72,7 +72,7 @@ github.com/xtaci/smux/internal/lib/sync
 # github.com/xtaci/tcpraw v1.2.32
 ## explicit; go 1.13
 github.com/xtaci/tcpraw
-# golang.org/x/crypto v0.59.0
+# golang.org/x/crypto v0.60.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/blowfish
 golang.org/x/crypto/cast5
