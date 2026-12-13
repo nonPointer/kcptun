@@ -40,13 +40,13 @@ github.com/mattn/go-colorable
 # github.com/mattn/go-isatty v0.0.24
 ## explicit; go 1.20
 github.com/mattn/go-isatty
-# github.com/pion/transport/v5 v5.1.6
+# github.com/pion/transport/v5 v5.1.7
 ## explicit; go 1.24.0
 github.com/pion/transport/v5/deadline
 # github.com/pkg/errors v0.9.1
 ## explicit
 github.com/pkg/errors
-# github.com/puzpuzpuz/xsync/v4 v4.5.1
+# github.com/puzpuzpuz/xsync/v4 v4.5.2
 ## explicit; go 1.24
 github.com/puzpuzpuz/xsync/v4
 # github.com/russross/blackfriday/v2 v2.1.0
@@ -55,24 +55,30 @@ github.com/russross/blackfriday/v2
 # github.com/urfave/cli v1.22.17
 ## explicit; go 1.11
 github.com/urfave/cli
-# github.com/xtaci/kcp-go/v5 v5.7.11
+# github.com/xtaci/kcp-go/v5 v5.7.12
 ## explicit; go 1.26.2
 github.com/xtaci/kcp-go/v5
 github.com/xtaci/kcp-go/v5/internal/cmsg
-github.com/xtaci/kcp-go/v5/internal/lib/net/netip
-github.com/xtaci/kcp-go/v5/internal/lib/net/zone
-github.com/xtaci/kcp-go/v5/internal/lib/sync
 # github.com/xtaci/qpp v1.1.26
 ## explicit; go 1.22.3
 github.com/xtaci/qpp
-# github.com/xtaci/smux v1.5.62
+# github.com/xtaci/smux v1.5.63
 ## explicit; go 1.24.0
 github.com/xtaci/smux
-github.com/xtaci/smux/internal/lib/sync
 # github.com/xtaci/tcpraw v1.2.32
 ## explicit; go 1.13
 github.com/xtaci/tcpraw
-# golang.org/x/crypto v0.60.0
+# github.com/xtaci/xlib-go v1.0.7
+## explicit; go 1.24.0
+github.com/xtaci/xlib-go/net/errors
+github.com/xtaci/xlib-go/net/netio/batch
+github.com/xtaci/xlib-go/net/netio/batch/internal/socket
+github.com/xtaci/xlib-go/net/netio/batch/internal/syscall
+github.com/xtaci/xlib-go/net/netip
+github.com/xtaci/xlib-go/net/reuseaddr
+github.com/xtaci/xlib-go/net/zone
+github.com/xtaci/xlib-go/sync
+# golang.org/x/crypto v0.61.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/blowfish
 golang.org/x/crypto/cast5
@@ -83,14 +89,14 @@ golang.org/x/crypto/salsa20/salsa
 golang.org/x/crypto/tea
 golang.org/x/crypto/twofish
 golang.org/x/crypto/xtea
-# golang.org/x/net v0.63.0
+# golang.org/x/net v0.65.0
 ## explicit; go 1.26.0
 golang.org/x/net/bpf
 golang.org/x/net/internal/iana
 golang.org/x/net/internal/socket
 golang.org/x/net/ipv4
 golang.org/x/net/ipv6
-# golang.org/x/sys v0.50.0
+# golang.org/x/sys v0.51.0
 ## explicit; go 1.26.0
 golang.org/x/sys/cpu
 golang.org/x/sys/unix

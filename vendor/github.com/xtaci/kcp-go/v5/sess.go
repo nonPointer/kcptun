@@ -54,6 +54,7 @@ import (
 	"hash/crc32"
 	"io"
 	"net"
+	"net/netip"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -65,8 +66,9 @@ import (
 	"github.com/pkg/errors"
 	"github.com/puzpuzpuz/xsync/v4"
 	"github.com/xtaci/kcp-go/v5/internal/cmsg"
-	libnetip "github.com/xtaci/kcp-go/v5/internal/lib/net/netip"
-	libsync "github.com/xtaci/kcp-go/v5/internal/lib/sync"
+	"github.com/xtaci/xlib-go/net/netio/batch"
+	libnetip "github.com/xtaci/xlib-go/net/netip"
+	libsync "github.com/xtaci/xlib-go/sync"
 	"golang.org/x/net/ipv4"
 	"golang.org/x/net/ipv6"
 )
@@ -140,11 +142,12 @@ type OOBCallBackType func([]byte)
 type (
 	// UDPSession is a KCP session over UDP.
 	UDPSession struct {
-		conn    net.PacketConn // the underlying packet connection
-		ownConn bool           // true if we created conn internally, false if provided by caller
-		kcp     *KCP           // KCP ARQ protocol
-		l       *Listener      // pointing to the Listener object if it's been accepted by a Listener
-		block   BlockCrypt     // block encryption object
+		conn      net.PacketConn // the underlying packet connection
+		batchConn batch.Conn     // the underlying batch connection, if available
+		ownConn   bool           // true if we created conn internally, false if provided by caller
+		kcp       *KCP           // KCP ARQ protocol
+		l         *Listener      // pointing to the Listener object if it's been accepted by a Listener
+		block     BlockCrypt     // block encryption object
 
 		updateFn func() // s.update, made once so rescheduling does not allocate
 
@@ -187,9 +190,6 @@ type (
 		// the loop when a KCP operation requires another update. The idle check and
 		// Store are performed under mutex; resumeUpdate() uses an atomic compare-and-swap.
 		updaterSuspended atomic.Bool
-
-		// platform-dependent optimizations
-		platform platform
 
 		// ratelimit buckets
 		bucket atomic.Pointer[ratelimit.Bucket]
@@ -262,18 +262,16 @@ func newUDPSession(conv uint32, dataShards, parityShards int, l *Listener, conn 
 	sess.l = l
 	sess.block = block
 	sess.recvbuf = make([]byte, maxPacketSize)
-	sess.initPlatform()
 
 	sess.readDeadline = deadline.New()
 	sess.writeDeadline = deadline.New()
 
 	// If localAddr not nil, create a control message for sending packets with the specified source address.
 	if localAddr != nil {
-		sess.cmsg = cmsg.AcquireControlMessage(laddr)
+		sess.cmsg = acquireControlMessage(laddr)
 	}
 
-	// Stop pending timers so closed sessions do not retain deadline resources
-	// until their deadlines expire.
+	// Stop pending timers if the session becomes unreachable without being closed.
 	runtime.AddCleanup(sess, freeDeadline, sess.readDeadline)
 	runtime.AddCleanup(sess, freeDeadline, sess.writeDeadline)
 
@@ -303,14 +301,22 @@ func newUDPSession(conv uint32, dataShards, parityShards int, l *Listener, conn 
 		panic("Overhead too large")
 	}
 
-	if sess.l == nil { // it's a client connection
+	switch sess.l {
+	case nil:
+		// it's a client connection
+		sess.batchConn = newBatchConn(conn)
+		DefaultSnmp.increaseActiveOpens()
+
 		if pp, ok := conn.(PacketPusher); ok {
 			pp.SetPacketReceiver(sess.pushedPacket)
-		} else {
-			go sess.readLoop()
+			break
 		}
-		DefaultSnmp.increaseActiveOpens()
-	} else {
+		go sess.readLoop()
+	default:
+		// it's a accepted connection
+		// The listener reads and accepted sessions write through this shared
+		// batch connection, using the same build-tag and platform selection.
+		sess.batchConn = l.batchConn
 		DefaultSnmp.increasePassiveOpens()
 	}
 
@@ -612,6 +618,8 @@ func (s *UDPSession) isClosed() bool {
 // doClose stops producers and senders, then discards queued packets.
 func (s *UDPSession) doClose() {
 	close(s.shutdown)
+	freeDeadline(s.readDeadline)
+	freeDeadline(s.writeDeadline)
 
 	// A producer may have checked the close signal while holding this mutex
 	// before shutdown began, and may still enqueue packets. Acquiring the mutex
@@ -641,8 +649,8 @@ func (s *UDPSession) release() error {
 	return nil
 }
 
-// Close discards unsent data and closes the connection without waiting for
-// acknowledgments. It waits for active send processing to finish.
+// Close discards unsent data, clears deadlines, and closes the connection
+// without waiting for acknowledgments. It waits for active send processing.
 func (s *UDPSession) Close() error {
 	if s.l != nil {
 		// notify the listener that this session is closed
@@ -1371,7 +1379,8 @@ type (
 	// It can be used for interface assertions to check if a net.Conn is a UDP connection.
 	udpConn interface {
 		SyscallConn() (syscall.RawConn, error)
-		ReadMsgUDP(b, oob []byte) (n, oobn, flags int, addr *net.UDPAddr, err error)
+		ReadFromUDPAddrPort(b []byte) (n int, addr netip.AddrPort, err error)
+		ReadMsgUDPAddrPort(b, oob []byte) (n, oobn, flags int, addr netip.AddrPort, err error)
 		WriteMsgUDP(b, oob []byte, addr *net.UDPAddr) (n, oobn int, err error)
 	}
 
@@ -1381,8 +1390,9 @@ type (
 		dataShards   int            // number of FEC data shards
 		parityShards int            // number of FEC parity shards
 		conn         net.PacketConn // the underlying packet connection
-		localPort    uint16         // the local UDP port, if applicable
-		ownConn      bool           // true if we created conn internally, false if provided by caller
+		batchConn    batch.Conn
+		localPort    uint16 // the local UDP port, if applicable
+		ownConn      bool   // true if we created conn internally, false if provided by caller
 
 		sessions connManagerImpl // all sessions accepted by this Listener
 		acceptCh chan *UDPSession
@@ -1678,12 +1688,13 @@ func (l *Listener) isClosed() bool {
 	}
 }
 
-// Close stops listening on the UDP address and closes the socket if the
-// Listener owns it.
+// Close stops listening, clears the accept deadline, and closes the socket if
+// the Listener owns it.
 func (l *Listener) Close() error {
 	if !l.shutdown.Wait() {
 		return errors.WithStack(io.ErrClosedPipe)
 	}
+	freeDeadline(l.acceptDeadline)
 
 closeUnaccepted:
 	for {
@@ -1781,6 +1792,7 @@ func ServeConn(block BlockCrypt, dataShards, parityShards int, conn net.PacketCo
 func serveConn(block BlockCrypt, dataShards, parityShards int, conn net.PacketConn, ownConn bool) (*Listener, error) {
 	l := new(Listener)
 	l.conn = conn
+	l.batchConn = newBatchConn(conn)
 	l.ownConn = ownConn
 	l.acceptCh = make(chan *UDPSession, acceptBacklog)
 	l.shutdown = libsync.NewQuit()
@@ -1791,7 +1803,7 @@ func serveConn(block BlockCrypt, dataShards, parityShards int, conn net.PacketCo
 
 	l.acceptDeadline = deadline.New()
 
-	// Stop the Accept deadline timer when the listener is closed.
+	// Stop the Accept deadline timer if the listener becomes unreachable.
 	runtime.AddCleanup(l, freeDeadline, l.acceptDeadline)
 
 	if pp, ok := conn.(PacketPusher); ok {
