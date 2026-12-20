@@ -4,7 +4,7 @@ github.com/coreos/go-iptables/iptables
 # github.com/cpuguy83/go-md2man/v2 v2.0.7
 ## explicit; go 1.12
 github.com/cpuguy83/go-md2man/v2/md2man
-# github.com/emmansun/gmsm v0.45.5
+# github.com/emmansun/gmsm v0.45.6
 ## explicit; go 1.26.0
 github.com/emmansun/gmsm/internal/alias
 github.com/emmansun/gmsm/internal/byteorder
@@ -68,7 +68,7 @@ github.com/xtaci/smux
 # github.com/xtaci/tcpraw v1.2.32
 ## explicit; go 1.13
 github.com/xtaci/tcpraw
-# github.com/xtaci/xlib-go v1.0.7
+# github.com/xtaci/xlib-go v1.0.8
 ## explicit; go 1.24.0
 github.com/xtaci/xlib-go/net/errors
 github.com/xtaci/xlib-go/net/netio/batch
@@ -78,7 +78,7 @@ github.com/xtaci/xlib-go/net/netip
 github.com/xtaci/xlib-go/net/reuseaddr
 github.com/xtaci/xlib-go/net/zone
 github.com/xtaci/xlib-go/sync
-# golang.org/x/crypto v0.61.0
+# golang.org/x/crypto v0.62.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/blowfish
 golang.org/x/crypto/cast5
