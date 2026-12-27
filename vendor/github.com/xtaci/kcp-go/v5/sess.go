@@ -329,6 +329,22 @@ func newUDPSession(conv uint32, dataShards, parityShards int, l *Listener, conn 
 	return sess
 }
 
+// peekSizeLocked returns the size of the next message, or -1 if there is none.
+// Other KCP implementations can send zero-length messages. They carry nothing
+// for a stream reader, so they are dropped here; left at the head of the
+// receive queue, they would hide all later data. It must be called with s.mutex
+// held.
+func (s *UDPSession) peekSizeLocked() int {
+	size := s.kcp.PeekSize()
+	for size == 0 {
+		s.kcp.Recv(nil)
+		// Recv can schedule a window update.
+		s.resumeUpdate()
+		size = s.kcp.PeekSize()
+	}
+	return size
+}
+
 // readLocked copies data that is ready into b and reports whether there was
 // any. It must be called with s.mutex held.
 func (s *UDPSession) readLocked(b []byte) (int, bool) {
@@ -341,7 +357,7 @@ func (s *UDPSession) readLocked(b []byte) (int, bool) {
 		return n, true
 	}
 
-	size := s.kcp.PeekSize() // peek data size from kcp
+	size := s.peekSizeLocked() // peek data size from kcp
 	if size <= 0 {
 		return 0, false
 	}
@@ -395,7 +411,7 @@ func (s *UDPSession) checkReadState() error {
 	defer s.mutex.Unlock()
 
 	// Drain buffered input or KCP receive queue first, even after close or read error.
-	if s.input.Len() > 0 || s.kcp.PeekSize() > 0 {
+	if s.input.Len() > 0 || s.peekSizeLocked() > 0 {
 		return nil
 	}
 
@@ -574,8 +590,9 @@ func (s *UDPSession) acquireWriteGate() error {
 	return s.waitWriteGate()
 }
 
-// waitWriteGate handles the contended gate path, including deadline updates
-// signaled through writeEvent.
+// waitWriteGate handles the contended gate path. It must not receive from
+// writeEvent: that signal is meant for the writer holding the gate, which would
+// otherwise miss it and could stay blocked once the updater is suspended.
 func (s *UDPSession) waitWriteGate() error {
 	for {
 		if s.isClosed() {
@@ -594,7 +611,6 @@ func (s *UDPSession) waitWriteGate() error {
 		case <-s.shutdown:
 		case <-s.writeErrorCh:
 		case <-s.writeDeadline.Done():
-		case <-s.writeEvent:
 		case <-s.writeGate:
 			return nil
 		}
@@ -1281,6 +1297,12 @@ func (s *UDPSession) kcpInput(data []byte) {
 	fecFlag := binary.LittleEndian.Uint16(data[4:])
 
 	if fecFlag == typeOOB {
+		// Drop packets that belong to another conversation.
+		if binary.LittleEndian.Uint32(data[fecPacketHeaderSize:]) != s.kcp.conv {
+			DefaultSnmp.addKCPInErrors(1)
+			return
+		}
+
 		DefaultSnmp.increaseOOBPackets()
 		if callback := s.callbackForOOB.Load(); callback != nil {
 			// Data layout: | FEC header (fecPacketHeaderSize) | conv (4B) | OOB payload |
@@ -1347,7 +1369,7 @@ func (s *UDPSession) kcpInput(data []byte) {
 
 	}
 
-	if s.kcp.PeekSize() > 0 {
+	if s.peekSizeLocked() > 0 {
 		s.notifyReadEvent()
 	}
 	if s.kcp.WaitSnd() < int(s.kcp.snd_wnd) {
@@ -1524,6 +1546,10 @@ func (l *Listener) dispatch(data []byte, laddr libnetip.AddrInterface, localAddr
 		hasConv = true
 		// Data layout: | FEC header (fecPacketHeaderSize) | conv (4B) | OOB payload |
 		conv = binary.LittleEndian.Uint32(data[fecPacketHeaderSize:])
+		// OOB packets have no sequence number. Use a non-zero one so that a
+		// late packet of an earlier conversation from the same address is not
+		// taken for a reset that replaces the current session.
+		sn = 1
 	default:
 		// packet without FEC
 		if len(data) < IKCP_OVERHEAD { // basic check for minimum kcp packet size
@@ -1865,6 +1891,20 @@ func generateConv() (uint32, error) {
 	return convid, nil
 }
 
+// resolveUnspecified maps an empty or unspecified IP address to the loopback
+// address of the same family, using IPv4 for an empty one. Other addresses are
+// returned unchanged.
+func resolveUnspecified(ip net.IP) net.IP {
+	switch {
+	case len(ip) == 0, ip.Equal(net.IPv4zero):
+		return net.IPv4(127, 0, 0, 1)
+	case ip.Equal(net.IPv6unspecified):
+		return net.IPv6loopback
+	default:
+		return ip
+	}
+}
+
 // Dial connects to the remote address "raddr" on the network "udp" without encryption and FEC
 func Dial(raddr string) (net.Conn, error) {
 	return DialWithOptions(raddr, nil, 0, 0)
@@ -1878,6 +1918,9 @@ func Dial(raddr string) (net.Conn, error) {
 // dataShards and parityShards specify the numbers of data and parity shards,
 // respectively.
 //
+// If the host in raddr is empty or an unspecified IP address, as in ":80",
+// "0.0.0.0:80" or "[::]:80", the local system is assumed.
+//
 // See https://github.com/klauspost/reedsolomon for details.
 func DialWithOptions(raddr string, block BlockCrypt, dataShards, parityShards int) (*UDPSession, error) {
 	// network type detection
@@ -1885,6 +1928,10 @@ func DialWithOptions(raddr string, block BlockCrypt, dataShards, parityShards in
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
+
+	// Replies come from a concrete address, and packets from any other source
+	// are dropped, so an unspecified address cannot be used as the peer.
+	remoteAddr.IP = resolveUnspecified(remoteAddr.IP)
 
 	convid, err := generateConv()
 	if err != nil {
@@ -1963,7 +2010,7 @@ func buffersEmpty(v [][]byte) bool {
 }
 
 func (s *UDPSession) notifyReadIfAvailableLocked() {
-	if s.input.Len() > 0 || s.kcp.PeekSize() > 0 {
+	if s.input.Len() > 0 || s.peekSizeLocked() > 0 {
 		s.notifyReadEvent()
 	}
 }
@@ -1992,8 +2039,13 @@ func (s *UDPSession) TryRead(b []byte) (int, error) {
 
 // SetReadNotify sets fn to be called whenever data may have become ready for
 // TryRead, and when the session closes or its socket fails. fn runs with the
-// session locked, so it must not block or call into the session.
+// session locked, so it must not block or call into the session. A nil fn
+// removes the callback.
 func (s *UDPSession) SetReadNotify(fn func()) {
+	if fn == nil {
+		s.readNotify.Store(nil)
+		return
+	}
 	s.readNotify.Store(&fn)
 }
 

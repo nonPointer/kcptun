@@ -1,6 +1,6 @@
 //go:build go1.28
 
-package kcp
+package sys
 
 import "golang.org/x/sys/cpu"
 

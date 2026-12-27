@@ -4,7 +4,7 @@ github.com/coreos/go-iptables/iptables
 # github.com/cpuguy83/go-md2man/v2 v2.0.7
 ## explicit; go 1.12
 github.com/cpuguy83/go-md2man/v2/md2man
-# github.com/emmansun/gmsm v0.45.6
+# github.com/emmansun/gmsm v0.45.7
 ## explicit; go 1.26.0
 github.com/emmansun/gmsm/internal/alias
 github.com/emmansun/gmsm/internal/byteorder
@@ -29,8 +29,8 @@ github.com/juju/ratelimit
 ## explicit; go 1.24.0
 github.com/klauspost/cpuid/v2
 github.com/klauspost/cpuid/v2/topology
-# github.com/klauspost/reedsolomon v1.14.2
-## explicit; go 1.24
+# github.com/klauspost/reedsolomon v1.15.0
+## explicit; go 1.25
 github.com/klauspost/reedsolomon
 # github.com/kr/pretty v0.3.1
 ## explicit; go 1.12
@@ -55,7 +55,7 @@ github.com/russross/blackfriday/v2
 # github.com/urfave/cli v1.22.17
 ## explicit; go 1.11
 github.com/urfave/cli
-# github.com/xtaci/kcp-go/v5 v5.7.12
+# github.com/xtaci/kcp-go/v5 v5.7.13
 ## explicit; go 1.26.2
 github.com/xtaci/kcp-go/v5
 github.com/xtaci/kcp-go/v5/internal/cmsg
@@ -68,8 +68,9 @@ github.com/xtaci/smux
 # github.com/xtaci/tcpraw v1.2.32
 ## explicit; go 1.13
 github.com/xtaci/tcpraw
-# github.com/xtaci/xlib-go v1.0.8
+# github.com/xtaci/xlib-go v1.0.9
 ## explicit; go 1.24.0
+github.com/xtaci/xlib-go/crypto/rand
 github.com/xtaci/xlib-go/net/errors
 github.com/xtaci/xlib-go/net/netio/batch
 github.com/xtaci/xlib-go/net/netio/batch/internal/socket
@@ -78,6 +79,7 @@ github.com/xtaci/xlib-go/net/netip
 github.com/xtaci/xlib-go/net/reuseaddr
 github.com/xtaci/xlib-go/net/zone
 github.com/xtaci/xlib-go/sync
+github.com/xtaci/xlib-go/sys
 # golang.org/x/crypto v0.62.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/blowfish
